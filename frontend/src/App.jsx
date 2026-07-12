@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-
-// Determine API Base URL
-const API_BASE = window.location.hostname === 'localhost' ? 'http://localhost:5000' : '';
+import { parseCSV } from './utils/csvParser';
+import { calculateDiscounts } from './utils/calculator';
 
 function App() {
   // Authentication State
@@ -92,69 +91,26 @@ function App() {
     setToast(message);
   };
 
-  // Helper: API request template
-  const apiRequest = async (endpoint, options = {}) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const headers = { ...options.headers };
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-      
-      const response = await fetch(`${API_BASE}${endpoint}`, {
-        ...options,
-        headers
-      });
-
-      const data = await response.json();
-      if (!response.ok) {
-        if (response.status === 401) {
-          setToken(null);
-          setCurrentUser('admin');
-          localStorage.removeItem('po_token');
-          localStorage.removeItem('po_user');
-          setStep(1);
-          throw new Error('登入狀態已逾期或無效，請重新登入');
-        }
-        throw new Error(data.error || '請求失敗，請稍後再試');
-      }
-      return data;
-    } catch (err) {
-      setError(err.message);
-      throw err;
-    } finally {
-      setLoading(false);
-    }
-  };
-
   // Auth Handlers
-  const handleLogin = async (e) => {
+  const handleLogin = (e) => {
     e.preventDefault();
     if (!username || !password) {
       setError('請輸入帳號與密碼');
       return;
     }
-    try {
-      const res = await apiRequest('/api/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password })
-      });
-      setToken(res.token);
-      setCurrentUser(res.username || username);
-      localStorage.setItem('po_token', res.token);
-      localStorage.setItem('po_user', res.username || username);
+    if (username === 'admin' && password === 'admin123') {
+      const mockToken = 'serverless-token-' + Date.now();
+      setToken(mockToken);
+      setCurrentUser(username);
+      localStorage.setItem('po_token', mockToken);
+      localStorage.setItem('po_user', username);
       showToast('登入成功');
-    } catch (err) {
-      // Error handled by apiRequest
+    } else {
+      setError('帳號或密碼錯誤');
     }
   };
 
-  const handleLogout = async () => {
-    try {
-      await apiRequest('/api/logout', { method: 'POST' });
-    } catch (e) {}
+  const handleLogout = () => {
     setToken(null);
     setCurrentUser('admin');
     localStorage.removeItem('po_token');
@@ -169,7 +125,7 @@ function App() {
 
 
   // Data Import: CSV File Upload
-  const handleUploadCSV = async (e) => {
+  const handleUploadCSV = (e) => {
     e.preventDefault();
     const file = csvFile || (e.target.files && e.target.files[0]);
     if (!file) {
@@ -177,25 +133,40 @@ function App() {
       return;
     }
     
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('encoding', csvEncoding);
+    setLoading(true);
+    setError(null);
 
-    try {
-      const res = await apiRequest('/api/csv/upload', {
-        method: 'POST',
-        body: formData
-      });
-      setHeaders(res.headers);
-      setRawData(res.data);
-      setSourceInfo({
-        type: 'CSV 檔案',
-        name: file.name,
-        rowsCount: res.data.length
-      });
-      showToast(`成功解析 CSV 共 ${res.data.length} 筆資料`);
-      setStep(2);
-    } catch (err) {}
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      try {
+        const text = event.target.result;
+        const { headers: parsedHeaders, data: parsedData } = parseCSV(text);
+        
+        if (parsedHeaders.length === 0) {
+          throw new Error('CSV 檔案為空或無法解析表頭');
+        }
+
+        setHeaders(parsedHeaders);
+        setRawData(parsedData);
+        setSourceInfo({
+          type: 'CSV 檔案',
+          name: file.name,
+          rowsCount: parsedData.length
+        });
+        showToast(`成功解析 CSV 共 ${parsedData.length} 筆資料`);
+        setStep(2);
+      } catch (err) {
+        setError(`CSV 解析失敗: ${err.message}`);
+      } finally {
+        setLoading(false);
+      }
+    };
+    reader.onerror = () => {
+      setError('讀取檔案失敗');
+      setLoading(false);
+    };
+
+    reader.readAsText(file, csvEncoding);
   };
 
 
@@ -296,22 +267,19 @@ function App() {
   };
 
   // Step 3 Calculation Request
-  const handleCalculate = async () => {
+  const handleCalculate = () => {
+    setLoading(true);
+    setError(null);
     try {
-      const res = await apiRequest('/api/calculate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          data: rawData,
-          mappings,
-          products,
-          template
-        })
-      });
-      setResults(res.results);
-      showToast(`計算完成！已生成 ${res.results.length} 位顧客的訊息`);
+      const resResults = calculateDiscounts(rawData, mappings, products, template);
+      setResults(resResults);
+      showToast(`計算完成！已生成 ${resResults.length} 位顧客的訊息`);
       setStep(4);
-    } catch (err) {}
+    } catch (err) {
+      setError(`計算失敗: ${err.message}`);
+    } finally {
+      setLoading(false);
+    }
   };
 
   // Step 4 Clipboard action

@@ -9,6 +9,7 @@
     "client": "npm run dev --prefix frontend",
     "dev": "concurrently \"npm run server\" \"npm run client\"",
     "build": "npm run build --prefix frontend",
+    "deploy": "npm run build --prefix frontend && gh-pages -d frontend/dist",
     "install-all": "npm install && npm install --prefix frontend"
   },
   "dependencies": {
@@ -22,6 +23,7 @@
   },
   "devDependencies": {
     "concurrently": "^8.2.2",
+    "gh-pages": "^6.3.0",
     "nodemon": "^3.1.0"
   }
 }
