@@ -83,6 +83,12 @@ function App() {
         pickupTimeField: timeHeader || '',
         productFields: defaultProductFields
       }));
+
+      if (!timeHeader) {
+        showToast('⚠️ 未能自動偵測到自取時間欄位，將使用預設時間（19:00）');
+      } else {
+        showToast(`已自動偵測自取時間欄位「${timeHeader}」`);
+      }
     }
   }, [headers]);
 
@@ -174,6 +180,16 @@ function App() {
   // Step 2 Mapping Handlers
   const handleCustomerFieldChange = (e) => {
     setMappings(prev => ({ ...prev, customerNameField: e.target.value }));
+  };
+
+  const handlePickupTimeFieldChange = (e) => {
+    const val = e.target.value;
+    setMappings(prev => ({ ...prev, pickupTimeField: val }));
+    if (!val) {
+      showToast('⚠️ 未對應自取時間欄位，將使用預設時間（19:00）');
+    } else {
+      showToast(`已對應自取時間欄位「${val}」`);
+    }
   };
 
   const handleProductCheckboxChange = (field, checked) => {
@@ -577,13 +593,31 @@ function App() {
                 <select 
                   id="pickupTimeSelect"
                   value={mappings.pickupTimeField}
-                  onChange={(e) => setMappings(prev => ({ ...prev, pickupTimeField: e.target.value }))}
+                  onChange={handlePickupTimeFieldChange}
                 >
                   <option value="">-- 請選擇 --</option>
                   {headers.map((h, i) => (
                     <option key={i} value={h}>{h}</option>
                   ))}
                 </select>
+                {!mappings.pickupTimeField && (
+                  <div style={{
+                    background: 'rgba(245, 158, 11, 0.1)', 
+                    border: '1px solid rgba(245, 158, 11, 0.3)', 
+                    borderRadius: '6px', 
+                    padding: '0.6rem 0.75rem', 
+                    marginTop: '0.5rem', 
+                    fontSize: '0.8rem', 
+                    color: '#d97706',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.5rem',
+                    lineHeight: '1.25'
+                  }}>
+                    <span>⚠️</span>
+                    <span>未選擇時間欄位，將使用預設自取時間（19:00）</span>
+                  </div>
+                )}
               </div>
 
               <div style={{display: 'flex', flexDirection: 'column', gap: '0.5rem'}}>
